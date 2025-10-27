@@ -5,7 +5,6 @@ from pyrogram.client import Client
 from pyrogram import errors
 from pyrogram.types import InlineKeyboardButton, InlineKeyboardMarkup, Message, ChatMemberUpdated
 from pyrogram.errors.exceptions.bad_request_400 import MessageTooLong
-from pyrogram.errors import RPCError
 from bot.config import config
 from bot.database import MongoDB
 from bot.utilities.pyrofilters import PyroFilters
@@ -72,34 +71,29 @@ async def handle_new_chat(client: Client, chat_member_updated: ChatMemberUpdated
 
 @Client.on_message(filters.command('leave') & PyroFilters.admin())
 async def leave_a_chat(bot: Client, message: Message):
-    r = message.text.split(None)
     if len(message.command) == 1:
         return await message.reply('<b>ᴜꜱᴇ ᴛʜɪꜱ ᴄᴏᴍᴍᴀɴᴅ ʟɪᴋᴇ ᴛʜɪꜱ `/leave -100******`</b>')
-    if len(r) > 2:
-        reason = message.text.split(None, 2)[2]
-        chat = message.text.split(None, 2)[1]
-    else:
-        chat = message.command[1]
-        reason = "ɴᴏ ʀᴇᴀꜱᴏɴ ᴘʀᴏᴠɪᴅᴇᴅ..."
+
+    chat = message.text.split(None, 2)[1] if len(message.text.split(None)) > 2 else message.command[1]
+
     try:
         chat = int(chat)
-    except:
-        chat = chat
+    except Exception:
+        pass
+
     try:
-        btn = [[
-            InlineKeyboardButton('⚡️ ᴏᴡɴᴇʀ ⚡️', url=f'https://t.me/{config.USERNAME}')
-        ]]
-        reply_markup=InlineKeyboardMarkup(btn)
-        await bot.send_message(
-            chat_id=chat,
-            text=f'😞 ʜᴇʟʟᴏ ᴅᴇᴀʀ,\nᴍʏ ᴏᴡɴᴇʀ ʜᴀꜱ ᴛᴏʟᴅ ᴍᴇ ᴛᴏ ʟᴇᴀᴠᴇ ꜰʀᴏᴍ ɢʀᴏᴜᴘ ꜱᴏ ɪ ɢᴏ 😔\n\n🚫 ʀᴇᴀꜱᴏɴ ɪꜱ - <code>{reason}</code>\n\nɪꜰ ʏᴏᴜ ɴᴇᴇᴅ ᴛᴏ ᴀᴅᴅ ᴍᴇ ᴀɢᴀɪɴ ᴛʜᴇɴ ᴄᴏɴᴛᴀᴄᴛ ᴍʏ ᴏᴡɴᴇʀ 👇',
-            reply_markup=reply_markup,
-        )
         await bot.leave_chat(chat)
-        await db.delete_chat(chat)
+        try:
+            await db.delete_chat(chat)
+        except ValueError:
+            pass
         await message.reply(f"<b>ꜱᴜᴄᴄᴇꜱꜱꜰᴜʟʟʏ ʟᴇꜰᴛ ꜰʀᴏᴍ ɢʀᴏᴜᴘ - `{chat}`</b>")
     except Exception as e:
-        await message.reply(f'<b>🚫 ᴇʀʀᴏʀ - `{e}`</b>')
+        try:
+            await db.delete_chat(chat)
+        except ValueError:
+            pass
+        await message.reply(f'<b>🚫 ᴇʀʀᴏʀ - `{e}`\n\n✅ ᴄʜᴀᴛ `{chat}` ʀᴇᴍᴏᴠᴇᴅ ꜰʀᴏᴍ ᴅʙ.</b>')
 
 @Client.on_message(filters.command('groups') & PyroFilters.admin())
 async def groups_list(bot: Client, message: Message):
@@ -112,7 +106,7 @@ async def groups_list(bot: Client, message: Message):
         try:
             # chat_info = await bot.get_chat(chat['id'])
             # members_count = chat_info.members_count if chat_info.members_count else "Unknown"
-            members_count = "69"
+            members_count = "000"
             out += f"<b>{count}. Title - `{chat['title']}`\nID - `{chat['id']}`\nMembers - `{members_count}`</b>\n\n"
             count += 1
         except errors.ChannelPrivate:

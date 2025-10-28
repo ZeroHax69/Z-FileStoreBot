@@ -54,62 +54,47 @@ async def get_invite_link(bot: Client, chat_id: int) -> Optional[str]:
             pass
 
 
-async def ai_spell_check(wrong_name):
-    async def search_channel(name):
-        try:
-            channels, _, _ = await asyncio.wait_for(db.get_search_results(name, max_results=10), timeout=40)
-            return channels
-        except Exception:
-            return []
-
-    channel_list = await search_channel(wrong_name)
-    if not channel_list: return []
-    
-    matched_channels = []
-    for _ in range(5):
-        if not channel_list:
-            break
-        channel_titles = [channel['title'] for channel in channel_list]
-        closest_match = process.extractOne(wrong_name, channel_titles)
-        if not closest_match or closest_match[1] <= 80:
-            break
-        
-        matched_title = closest_match[0]
-        matched_channel = next((ch for ch in channel_list if ch['title'] == matched_title), None)
-        if matched_channel:
-            matched_channels.append(matched_channel)
-            channel_list.remove(matched_channel)
-            if len(matched_channels) >= 3:
-                break
-    return matched_channels
-
 @Client.on_message((filters.private | filters.group) & filters.text & ~filters.regex(r"^/"))
 @RateLimiter.hybrid_limiter(func_count=1)
 async def search_channels(bot: Client, message: Message):
     try:
         if not message.text or message.text.startswith("/"):
             return
+
         search_text = message.text.strip()
-        if len(search_text) < 3:
+        if len(search_text) < 4:
             return
+
         ignore_words = {
             "hindi dub", "hindi dubbed", "dubbed", "dub", "hindi dubed", "hindi dubbing", "hindi dubbbed",
             "please", "pls", "plz", "dedo", "deedo", "mujhe", "dekhna hai", "ka",
             "new", "episode", "ep", "milega?", "milega", "milega yahan", "hain",
             "hai kya", "available", "give", "give me", "ha", "anime", "the",
         }
-        for word in ignore_words:
-            search_text = re.sub(re.escape(word), '', search_text, flags=re.IGNORECASE)
+
+        words = search_text.lower().split()
+        words = [w for w in words if w not in ignore_words]
+        filtered_words = []
+        for w in words:
+            channels, _, _ = await db.get_search_results(w, max_results=1)
+            if channels:
+                filtered_words.append(w)
+
+        if len(filtered_words) < 2 and not (len(filtered_words) == 1 and len(filtered_words[0]) > 4):
+            return
+        search_text = " ".join(filtered_words)
+
         search_text = " ".join(search_text.split())
         if not search_text or search_text.lower() in {"hindi"}:
             return
-            
-        matched_channels = await ai_spell_check(search_text)
-        if not matched_channels:
+
+        channels, _, _ = await db.get_search_results(search_text, max_results=10)
+
+        if not channels:
             return
-            
-        if len(matched_channels) == 1:
-            chat = matched_channels[0]
+
+        if len(channels) == 1:
+            chat = channels[0]
             link = await get_invite_link(bot, chat['id'])
             if not link:
                 return
@@ -124,8 +109,8 @@ async def search_channels(bot: Client, message: Message):
             text = ""
             buttons = []
             item_number = 1
-            
-            for channel in matched_channels:
+
+            for channel in channels:
                 link = await get_invite_link(bot, channel['id'])
                 if link:
                     text += f"<b>{item_number}. <a href='{link}'>{channel['title']}</a></b>\n\n"
